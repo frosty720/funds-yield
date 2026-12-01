@@ -222,5 +222,13 @@
 		"positionWidth": 50,
 		"symbol": "USDC-MRNAc",
 		"twapInterval": 120
+	},
+	{
+		"compoundToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+		"maxTickDeviation": 9,
+		"pool": "0x25B45fF27bd03dAfa0C0bf458762FFD0911fA9de",
+		"positionWidth": 50,
+		"symbol": "USDC-HOODc",
+		"twapInterval": 120
 	}
 ]
