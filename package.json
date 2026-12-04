@@ -1,0 +1,9 @@
+{
+	"name": "funds-yield",
+	"private": true,
+	"description": "Solidity packages forge reads from node_modules (remappings.txt): Hyperlane core and the OpenZeppelin 4.9.6 it is built on, for the Kaly yield gateway and agent (contracts/partner).",
+	"dependencies": {
+		"@hyperlane-xyz/core": "5.7.0",
+		"@openzeppelin/contracts": "4.9.6"
+	}
+}
