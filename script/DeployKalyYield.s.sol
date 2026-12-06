@@ -11,9 +11,11 @@ import {KalyFundAgent} from '../contracts/partner/KalyFundAgent.sol';
 ///         own ProxyAdmin) whose ProxyAdmin, and the contract itself, the signer owns: the founder, until ownership moves
 ///         to the multisig. Each proxy is created and initialized in one transaction.
 ///         1. KalyChain: `forge script script/DeployKalyYield.s.sol --sig 'gateway()' --rpc-url <3890> --account frosty-main --broadcast`
-///         2. Base:      FUND=<Kaly Fund comptroller> forge script ... --sig 'agent()' --rpc-url <base> ...
+///         2. Base:      forge script ... --sig 'agent()' --rpc-url <base> ...
 ///         3. KalyChain: GATEWAY=.. AGENT=.. forge script ... --sig 'enrollOnKaly()' ...
 ///         4. Base:      GATEWAY=.. AGENT=.. forge script ... --sig 'enrollOnBase()' ...
+///         5. Base, once the boss has created Kaly Fund: AGENT=.. FUND=<Kaly Fund comptroller> forge script ...
+///            --sig 'setFund()' ... (once: it can't be changed)
 ///         Addresses read on-chain 2026-12-03 (the USDC routes' mailbox, hook and ISM).
 contract DeployKalyYield is Script {
 	using TypeCasts for address;
@@ -46,13 +48,19 @@ contract DeployKalyYield is Script {
 	}
 
 	function agent() external returns (KalyFundAgent proxy) {
-		address fund = vm.envAddress('FUND');
 		vm.startBroadcast();
-		proxy = deployAgent(fund, msg.sender);
+		proxy = deployAgent(msg.sender);
 		vm.stopBroadcast();
 		console2.log('KalyFundAgent proxy', address(proxy));
 		console2.log('ProxyAdmin (Base)', proxyAdmin(address(proxy)));
-		console2.log('KalyFundRedeemer', address(proxy.redeemer()));
+	}
+
+	function setFund() external {
+		KalyFundAgent ag = KalyFundAgent(payable(vm.envAddress('AGENT')));
+		vm.startBroadcast();
+		ag.setFund(vm.envAddress('FUND'));
+		vm.stopBroadcast();
+		console2.log('KalyFundRedeemer', address(ag.redeemer()));
 	}
 
 	function enrollOnKaly() external {
@@ -75,9 +83,9 @@ contract DeployKalyYield is Script {
 		proxy = KalyYieldGateway(payable(address(new TransparentUpgradeableProxy(address(implementation), owner, init))));
 	}
 
-	function deployAgent(address fund, address owner) public returns (KalyFundAgent proxy) {
+	function deployAgent(address owner) public returns (KalyFundAgent proxy) {
 		KalyFundAgent implementation = new KalyFundAgent(BASE_MAILBOX, KALY_DOMAIN);
-		bytes memory init = abi.encodeCall(KalyFundAgent.initialize, (fund, BASE_USDC_ROUTE, BASE_HOOK, BASE_ISM, owner));
+		bytes memory init = abi.encodeCall(KalyFundAgent.initialize, (BASE_USDC_ROUTE, BASE_HOOK, BASE_ISM, owner));
 		proxy = KalyFundAgent(payable(address(new TransparentUpgradeableProxy(address(implementation), owner, init))));
 	}
 

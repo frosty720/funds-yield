@@ -26,6 +26,8 @@ import {IKalyFundRedeemer} from '../interfaces/kaly/IKalyFundRedeemer.sol';
 ///           funds-keeper calls it every few minutes. A step that can't run now is skipped and logged, never blocking the
 ///           others.
 ///         USDC goes back over KalyChain's Base USDC route. Behind a proxy owned by the founder.
+///         Deployed before the fund (founder 2026-12-04): the owner names the fund once with `setFund`, and it never
+///         changes. Until then incoming messages revert (the relayer retries them) and `finish` does nothing.
 contract KalyFundAgent is Router, ReentrancyGuardUpgradeable {
 	using SafeERC20 for IERC20;
 
@@ -85,10 +87,14 @@ contract KalyFundAgent is Router, ReentrancyGuardUpgradeable {
 	event RedeemRequested(uint256 shares, uint256 count);
 	event RedeemPaid(uint256 settledShares, uint256 usdc, bool done);
 	event StepFailed(string step, bytes reason);
+	event FundSet(address fund, address redeemer);
 
 	error UsdcNotArrived(uint256 needed, uint256 held);
 	error UnknownMessage(uint8 kind);
 	error OnlySelf();
+	error FundAlreadySet();
+	error FundNotSet();
+	error ZeroAddress();
 
 	/// @custom:oz-upgrades-unsafe-allow constructor
 	constructor(address _mailbox, uint32 _kalyDomain) Router(_mailbox) {
@@ -96,19 +102,25 @@ contract KalyFundAgent is Router, ReentrancyGuardUpgradeable {
 		_disableInitializers();
 	}
 
-	/// @param _fund Kaly Fund's comptroller.
 	/// @param _usdcRoute The Base USDC route of KalyChain's bridge (HypERC20Collateral 0x2fa0…0fEB).
 	/// @param _hook The route's hook (MerkleTreeHook 0x19dc…0117, as the USDC route).
 	/// @param _ism The route's security module (KalyChain's validator, 0xCe28…BE3C, as the USDC route).
-	function initialize(address _fund, address _usdcRoute, address _hook, address _ism, address _owner) external initializer {
+	function initialize(address _usdcRoute, address _hook, address _ism, address _owner) external initializer {
 		_MailboxClient_initialize(_hook, _ism, _owner);
 		__ReentrancyGuard_init();
+		usdcRoute = IWarpRoute(_usdcRoute);
+	}
+
+	/// @notice Names Kaly Fund's comptroller, once: the customers' shares live in that fund, so it can never change.
+	function setFund(address _fund) external onlyOwner {
+		if (address(fund) != address(0)) revert FundAlreadySet();
+		if (_fund == address(0)) revert ZeroAddress();
 		fund = IComptroller(_fund);
 		queue = IRedemptionQueue(fund.redemptionQueue());
 		usdc = IERC20(fund.denominationAsset());
 		shares = IERC20(fund.shares());
-		usdcRoute = IWarpRoute(_usdcRoute);
 		redeemer = IKalyFundRedeemer(address(new KalyFundRedeemer()));
+		emit FundSet(_fund, address(redeemer));
 	}
 
 	/// @notice Pays the bridge's fees for messages to KalyChain, should the routes charge any (both quote 0 today).
@@ -119,6 +131,7 @@ contract KalyFundAgent is Router, ReentrancyGuardUpgradeable {
 	/// @notice Does every step that is due: reports executed deposits, refunds them while the fund takes none,
 	///         requests the next batch, reports withdrawal payments and sends their USDC home, queues the next batch.
 	function finish() external nonReentrant {
+		if (address(fund) == address(0)) return;
 		_deposits();
 		_withdrawals();
 	}
@@ -297,6 +310,7 @@ contract KalyFundAgent is Router, ReentrancyGuardUpgradeable {
 
 	/// @dev Router.handle has checked the sender is the enrolled gateway on KalyChain.
 	function _handle(uint32, bytes32, bytes calldata message) internal override {
+		if (address(fund) == address(0)) revert FundNotSet();
 		(uint8 kind, bytes memory payload) = Msg.kind(message);
 		if (kind == Msg.DEPOSIT) {
 			(uint256 id, uint256 amount) = abi.decode(payload, (uint256, uint256));

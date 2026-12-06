@@ -71,11 +71,12 @@ contract KalyYieldTest is Test {
 		)));
 		agent = KalyFundAgent(payable(_proxy(
 			address(new KalyFundAgent(address(baseMailbox), KALY)),
-			abi.encodeCall(KalyFundAgent.initialize, (address(fund), address(baseRoute), address(0), address(0), owner))
+			abi.encodeCall(KalyFundAgent.initialize, (address(baseRoute), address(0), address(0), owner))
 		)));
 		gatewayAdmin = ProxyAdmin(_admin(address(gateway)));
 		agentAdmin = ProxyAdmin(_admin(address(agent)));
 		vm.startPrank(owner);
+		agent.setFund(address(fund));
 		gateway.enrollRemoteRouter(BASE, address(agent).addressToBytes32());
 		agent.enrollRemoteRouter(KALY, address(gateway).addressToBytes32());
 		vm.stopPrank();
@@ -468,6 +469,58 @@ contract KalyYieldTest is Test {
 		redeemer.send(baseUsdc, address(this), 1);
 	}
 
+	// ─── the fund, named once ───────────────────────────────────────────────────────────────────────────────────────
+
+	function test_theFund_isNamedOnce_byTheOwner_andNeverChanges() public {
+		KalyFundAgent fresh = _freshAgent();
+		assertEq(address(fresh.fund()), address(0));
+		assertEq(address(fresh.redeemer()), address(0));
+
+		vm.expectRevert('Ownable: caller is not the owner');
+		fresh.setFund(address(fund));
+		vm.startPrank(owner);
+		vm.expectRevert(KalyFundAgent.ZeroAddress.selector);
+		fresh.setFund(address(0));
+
+		fresh.setFund(address(fund));
+		assertEq(address(fresh.fund()), address(fund));
+		assertEq(address(fresh.queue()), address(queue));
+		assertEq(address(fresh.usdc()), address(baseUsdc));
+		assertEq(address(fresh.shares()), address(fundShares));
+		assertEq(KalyFundRedeemer(address(fresh.redeemer())).agent(), address(fresh), 'its own redeemer');
+
+		MockComptroller other = new MockComptroller(baseUsdc);
+		vm.expectRevert(KalyFundAgent.FundAlreadySet.selector);
+		fresh.setFund(address(other));
+		vm.expectRevert(KalyFundAgent.FundAlreadySet.selector);
+		agent.setFund(address(other));
+		vm.stopPrank();
+		assertEq(address(fresh.fund()), address(fund));
+	}
+
+	function test_beforeTheFund_messagesWait_andFinishDoesNothing() public {
+		KalyFundAgent fresh = _freshAgent();
+		vm.prank(owner);
+		fresh.enrollRemoteRouter(KALY, address(gateway).addressToBytes32());
+		baseUsdc.mint(address(fresh), 100e6); // the deposit's USDC, released by the route
+		bytes memory depositMsg = abi.encode(uint8(1), abi.encode(uint256(1), uint256(100e6)));
+
+		vm.prank(address(baseMailbox));
+		vm.expectRevert(KalyFundAgent.FundNotSet.selector);
+		fresh.handle(KALY, address(gateway).addressToBytes32(), depositMsg);
+		fresh.finish(); // nothing to do, and no revert
+		assertEq(fresh.depositTail(), 0);
+
+		vm.prank(owner);
+		fresh.setFund(address(fund));
+		vm.prank(address(baseMailbox));
+		fresh.handle(KALY, address(gateway).addressToBytes32(), depositMsg); // the relayer's retry
+		assertEq(fresh.depositTail(), 1);
+		(, uint256 batchUsdc, bool requested) = fresh.depositBatch();
+		assertEq(batchUsdc, 100e6);
+		assertTrue(requested, 'into the fund');
+	}
+
 	function test_ownerSettings() public {
 		vm.expectRevert('Ownable: caller is not the owner');
 		gateway.setVaultNft(address(nft), 0);
@@ -535,6 +588,14 @@ contract KalyYieldTest is Test {
 
 	function _proxy(address implementation, bytes memory init) internal returns (address) {
 		return address(new TransparentUpgradeableProxy(implementation, owner, init));
+	}
+
+	/// @dev An agent as deployed, before the fund exists.
+	function _freshAgent() internal returns (KalyFundAgent) {
+		return KalyFundAgent(payable(_proxy(
+			address(new KalyFundAgent(address(baseMailbox), KALY)),
+			abi.encodeCall(KalyFundAgent.initialize, (address(baseRoute), address(0), address(0), owner))
+		)));
 	}
 
 	function _admin(address proxy) internal view returns (address) {

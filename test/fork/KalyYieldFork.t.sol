@@ -84,13 +84,15 @@ contract KalyYieldForkTest is Test, DeployKalyYield {
 	function test_fork_agent_refundsOverTheRealRoute() public {
 		vm.createSelectFork(vm.envOr('BASE_MAINNET_RPC', string('https://base-rpc.publicnode.com')), BASE_BLOCK);
 		MockComptroller fund = new MockComptroller(IERC20(BASE_USDC));
-		KalyFundAgent ag = deployAgent(address(fund), founder);
+		KalyFundAgent ag = deployAgent(founder);
 		assertEq(ProxyAdmin(proxyAdmin(address(ag))).owner(), founder, 'the founder can upgrade');
 		assertEq(ag.owner(), founder);
 		assertEq(address(ag.hook()), BASE_HOOK);
 		assertEq(address(ag.interchainSecurityModule()), BASE_ISM);
-		vm.prank(founder);
+		vm.startPrank(founder);
 		ag.enrollRemoteRouter(KALY_DOMAIN, remote.addressToBytes32());
+		ag.setFund(address(fund));
+		vm.stopPrank();
 
 		deal(BASE_USDC, address(ag), 100e6); // the deposit's USDC, released by the route
 		vm.prank(BASE_MAILBOX);
@@ -198,9 +200,11 @@ contract KalyYieldForkTest is Test, DeployKalyYield {
 				})
 			)
 		);
-		ag = deployAgent(address(fund), founder);
-		vm.prank(founder);
+		ag = deployAgent(founder);
+		vm.startPrank(founder);
 		ag.enrollRemoteRouter(KALY_DOMAIN, remote.addressToBytes32());
+		ag.setFund(address(fund));
+		vm.stopPrank();
 	}
 
 	/// @dev A message from the gateway, as the Mailbox hands it over: kind 1 DEPOSIT (USDC), kind 2 WITHDRAW (shares).
