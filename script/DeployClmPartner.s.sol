@@ -14,9 +14,9 @@ import {FrostyClmVaultFactory} from '../contracts/vault/FrostyClmVaultFactory.so
 ///         1. forge, by the strategy factory's owner (addStrategy is owner or keeper only):
 ///            forge script script/DeployClmPartner.s.sol --rpc-url base --account frosty-main --sender <deployer> --broadcast
 ///              --slow --verify
-///         2. cast, per pool (stock tokens are B20: only Base's own node runs them), by the deployer's owner:
-///            cast send <ClmPoolDeployerPartner> 'deployPool((address,int56,address,int24,string,uint32),address)'
-///              '(<compoundToken>,<maxTickDeviation>,<pool>,<positionWidth>,<symbol>,<twapInterval>)' <partnerRecipient>
+///         2. cast (stock tokens are B20: only Base's own node runs them), by the deployer's owner: a Kaly copy of every
+///            live v2 vault, with its strategy's current settings, and the payout's sell routes (2026-12-07):
+///            ~/FrostyFunds/.ops-scratch/deploy-clm-partner-pools.sh
 ///         3. forge, read-only: writes deployments/base-mainnet-clm-partner.json from the chain.
 ///            forge script script/DeployClmPartner.s.sol --sig 'writeDeployments(address)' <ClmPoolDeployerPartner>
 ///              --rpc-url base
