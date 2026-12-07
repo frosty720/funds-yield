@@ -1,3 +1,5 @@
 @openzeppelin-4/=lib/openzeppelin-contracts/
 @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/
 forge-std/=lib/forge-std/src/
+@hyperlane-xyz/core/=node_modules/@hyperlane-xyz/core/
+@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/
